@@ -237,9 +237,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         settings.target = self
         menu.addItem(settings)
 
+        let shots = NSMenuItem(title: "Allow screenshots of the floating window", action: #selector(toggleScreenshotsOfPanel(_:)), keyEquivalent: "")
+        shots.target = self
+        menu.addItem(shots)
+
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Meeting Agent", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
         item.menu = menu
+    }
+
+    private var screenshotTimer: Timer?
+
+    /// The floating window is kept out of screenshots, screen shares and recordings on purpose.
+    /// This lets a person take a picture of it (for a portfolio, say) and switches protection back on by itself after 5 minutes.
+    @objc private func toggleScreenshotsOfPanel(_ sender: NSMenuItem) {
+        guard let panel else { return }
+        let allow = panel.sharingType == .none
+        panel.sharingType = allow ? .readOnly : .none
+        sender.state = allow ? .on : .off
+        screenshotTimer?.invalidate()
+        if allow {
+            Log.info("panel", "Screenshots of the floating window are allowed for 5 minutes")
+            screenshotTimer = Timer.scheduledTimer(withTimeInterval: 300, repeats: false) { [weak self, weak sender] _ in
+                Task { @MainActor in
+                    self?.panel?.sharingType = .none
+                    sender?.state = .off
+                    Log.info("panel", "The floating window is hidden from screenshots again")
+                }
+            }
+        }
     }
 
     /// The menu bar at the top of the screen. The Edit menu is what makes copy and paste work in text fields.
